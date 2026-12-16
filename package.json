@@ -1,0 +1,59 @@
+{
+  "name": "jaque-local",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Jaque Local — copiloto de ajedrez 100% local con Stockfish 19, captura de pantalla en tiempo real y reconocimiento de tablero en el navegador.",
+  "license": "MIT",
+  "author": "Juan José Galviz",
+  "engines": {
+    "node": ">=20"
+  },
+  "type": "module",
+  "scripts": {
+    "postinstall": "node scripts/setup-assets.mjs",
+    "dev": "concurrently -k -n WEB,API -c cyan,magenta \"vite\" \"node server/index.mjs --api-only --no-open\"",
+    "dev:web": "vite",
+    "dev:api": "node server/index.mjs --api-only --no-open",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "start": "node server/index.mjs",
+    "start:noopen": "node server/index.mjs --no-open",
+    "setup:engine": "node scripts/download-engine.mjs",
+    "setup:assets": "node scripts/setup-assets.mjs",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:engine": "node scripts/test-engine.mjs",
+    "test:e2e": "npm run build && playwright test",
+    "verify": "npm run test && npm run test:engine && npm run test:e2e"
+  },
+  "dependencies": {
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1",
+    "@fontsource/instrument-serif": "^5.3.1",
+    "@scoriiu/fenshot": "0.1.6",
+    "chess.js": "^1.4.0",
+    "express": "^5.3.0",
+    "lucide-react": "^1.92.0",
+    "onnxruntime-web": "1.26.0",
+    "open": "^11.0.4",
+    "qrcode": "^1.5.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "selfsigned": "^5.5.0",
+    "ws": "^8.23.2",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^24.0.0",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@types/ws": "^8.18.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "concurrently": "^9.2.0",
+    "typescript": "^5.9.0",
+    "vite": "^8.4.4",
+    "vitest": "^4.0.0"
+  }
+}

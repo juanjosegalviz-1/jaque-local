@@ -1,0 +1,399 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-16T01:27:46.924Z",
+  "generator": "scripts/vision-check.mjs",
+  "description": "Fixtures de verificación del reconocimiento de tablero. expected.placement es el placement canónico (blancas abajo, ranks 8..1); expected.rawPlacement es lo que fenshot lee asumiendo blancas abajo (volteado 180° si las negras están abajo). expected.boardRect son las esquinas del tablero en píxeles de la imagen. En fixtures negativos (sin tablero) se acepta null o una lectura marcada reliable=false y plausible=false.",
+  "fixtures": [
+    {
+      "id": "01-full-startpos-maestro-brown-white",
+      "file": "01-full-startpos-maestro-brown-white.png",
+      "kind": "core",
+      "layout": "full",
+      "position": "startpos",
+      "expectedPlacement": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR",
+      "pieceSet": "maestro",
+      "theme": "brown",
+      "orientation": "white",
+      "orientationAsShown": "white",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "deviceScaleFactor": 1,
+      "boardSize": 720,
+      "transparentBackground": false,
+      "expected": {
+        "placement": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR",
+        "rawPlacement": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR",
+        "orientation": "white",
+        "reliable": true,
+        "plausible": true,
+        "width": 1440,
+        "height": 900,
+        "boardRect": {
+          "x0": 286,
+          "y0": 114,
+          "x1": 1006,
+          "y1": 834
+        },
+        "boardTolerancePx": 12
+      },
+      "notes": "Página completa tipo sitio de ajedrez, apertura estándar, piezas maestro, tablero marrón, blancas abajo."
+    },
+    {
+      "id": "02-full-italian-cburnett-blue-black",
+      "file": "02-full-italian-cburnett-blue-black.png",
+      "kind": "core",
+      "layout": "full",
+      "position": "italian",
+      "expectedPlacement": "r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R",
+      "pieceSet": "cburnett",
+      "theme": "blue",
+      "orientation": "black",
+      "orientationAsShown": "black",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "deviceScaleFactor": 1,
+      "boardSize": 720,
+      "transparentBackground": false,
+      "expected": {
+        "placement": "r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R",
+        "rawPlacement": "R2KQBNR/PPP1PPPP/2N5/3P1B2/3p1b2/5n2/ppp1pppp/rn1kqb1r",
+        "orientation": "black",
+        "reliable": true,
+        "plausible": true,
+        "width": 1440,
+        "height": 900,
+        "boardRect": {
+          "x0": 286,
+          "y0": 114,
+          "x1": 1006,
+          "y1": 834
+        },
+        "boardTolerancePx": 12
+      },
+      "notes": "Página completa, apertura italiana, piezas cburnett, tablero azul, NEGRAS abajo."
+    },
+    {
+      "id": "03-crop-middlegame-maestro-green-white",
+      "file": "03-crop-middlegame-maestro-green-white.png",
+      "kind": "core",
+      "layout": "crop",
+      "position": "middlegame",
+      "expectedPlacement": "r2q1rk1/pp1nbppp/2p1pn2/3p4/2PP4/2N1PN2/PP2BPPP/R1BQ1RK1",
+      "pieceSet": "maestro",
+      "theme": "green",
+      "orientation": "white",
+      "orientationAsShown": "white",
+      "viewport": {
+        "width": 640,
+        "height": 640
+      },
+      "deviceScaleFactor": 1,
+      "boardSize": 640,
+      "transparentBackground": false,
+      "expected": {
+        "placement": "r2q1rk1/pp1nbppp/2p1pn2/3p4/2PP4/2N1PN2/PP2BPPP/R1BQ1RK1",
+        "rawPlacement": "r2q1rk1/pp1nbppp/2p1pn2/3p4/2PP4/2N1PN2/PP2BPPP/R1BQ1RK1",
+        "orientation": "white",
+        "reliable": true,
+        "plausible": true,
+        "width": 640,
+        "height": 640,
+        "boardRect": {
+          "x0": 0,
+          "y0": 0,
+          "x1": 640,
+          "y1": 640
+        },
+        "boardTolerancePx": 12
+      },
+      "notes": "Recorte solo tablero, medio juego, piezas maestro, tablero verde, blancas abajo."
+    },
+    {
+      "id": "04-crop-endgame-cburnett-brown-black",
+      "file": "04-crop-endgame-cburnett-brown-black.png",
+      "kind": "core",
+      "layout": "crop",
+      "position": "endgame",
+      "expectedPlacement": "8/5pk1/2p3p1/3R4/4P3/4K3/5PPP/r7",
+      "pieceSet": "cburnett",
+      "theme": "brown",
+      "orientation": "black",
+      "orientationAsShown": "black",
+      "viewport": {
+        "width": 560,
+        "height": 560
+      },
+      "deviceScaleFactor": 1,
+      "boardSize": 560,
+      "transparentBackground": false,
+      "expected": {
+        "placement": "8/5pk1/2p3p1/3R4/4P3/4K3/5PPP/r7",
+        "rawPlacement": "7r/PPP5/3K4/3P4/4R3/1p3p2/1kp5/8",
+        "orientation": "black",
+        "reliable": true,
+        "plausible": true,
+        "width": 560,
+        "height": 560,
+        "boardRect": {
+          "x0": 0,
+          "y0": 0,
+          "x1": 560,
+          "y1": 560
+        },
+        "boardTolerancePx": 12
+      },
+      "notes": "Recorte solo tablero, final, piezas cburnett, tablero marrón, NEGRAS abajo."
+    },
+    {
+      "id": "05-full-endgame-maestro-blue-white",
+      "file": "05-full-endgame-maestro-blue-white.png",
+      "kind": "core",
+      "layout": "full",
+      "position": "endgame",
+      "expectedPlacement": "8/5pk1/2p3p1/3R4/4P3/4K3/5PPP/r7",
+      "pieceSet": "maestro",
+      "theme": "blue",
+      "orientation": "white",
+      "orientationAsShown": "white",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "deviceScaleFactor": 1,
+      "boardSize": 640,
+      "transparentBackground": false,
+      "expected": {
+        "placement": "8/5pk1/2p3p1/3R4/4P3/4K3/5PPP/r7",
+        "rawPlacement": "8/5pk1/2p3p1/3R4/4P3/4K3/5PPP/r7",
+        "orientation": "white",
+        "reliable": true,
+        "plausible": true,
+        "width": 1280,
+        "height": 800,
+        "boardRect": {
+          "x0": 246,
+          "y0": 102,
+          "x1": 886,
+          "y1": 742
+        },
+        "boardTolerancePx": 12
+      },
+      "notes": "Página completa 1280x800, final, piezas maestro, tablero azul, blancas abajo."
+    },
+    {
+      "id": "06-full-startpos-cburnett-green-black",
+      "file": "06-full-startpos-cburnett-green-black.png",
+      "kind": "core",
+      "layout": "full",
+      "position": "startpos",
+      "expectedPlacement": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR",
+      "pieceSet": "cburnett",
+      "theme": "green",
+      "orientation": "black",
+      "orientationAsShown": "black",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "deviceScaleFactor": 1,
+      "boardSize": 720,
+      "transparentBackground": false,
+      "expected": {
+        "placement": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR",
+        "rawPlacement": "RNBKQBNR/PPPPPPPP/8/8/8/8/pppppppp/rnbkqbnr",
+        "orientation": "black",
+        "reliable": true,
+        "plausible": true,
+        "width": 1440,
+        "height": 900,
+        "boardRect": {
+          "x0": 286,
+          "y0": 114,
+          "x1": 1006,
+          "y1": 834
+        },
+        "boardTolerancePx": 12
+      },
+      "notes": "Página completa, posición inicial, piezas cburnett, tablero verde, NEGRAS abajo."
+    },
+    {
+      "id": "07-crop-italian-maestro-brown-black",
+      "file": "07-crop-italian-maestro-brown-black.png",
+      "kind": "core",
+      "layout": "crop",
+      "position": "italian",
+      "expectedPlacement": "r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R",
+      "pieceSet": "maestro",
+      "theme": "brown",
+      "orientation": "black",
+      "orientationAsShown": "black",
+      "viewport": {
+        "width": 720,
+        "height": 720
+      },
+      "deviceScaleFactor": 1,
+      "boardSize": 720,
+      "transparentBackground": false,
+      "expected": {
+        "placement": "r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R",
+        "rawPlacement": "R2KQBNR/PPP1PPPP/2N5/3P1B2/3p1b2/5n2/ppp1pppp/rn1kqb1r",
+        "orientation": "black",
+        "reliable": true,
+        "plausible": true,
+        "width": 720,
+        "height": 720,
+        "boardRect": {
+          "x0": 0,
+          "y0": 0,
+          "x1": 720,
+          "y1": 720
+        },
+        "boardTolerancePx": 12
+      },
+      "notes": "Recorte solo tablero, italiana, piezas maestro, tablero marrón, NEGRAS abajo."
+    },
+    {
+      "id": "08-full-middlegame-cburnett-ocean-white",
+      "file": "08-full-middlegame-cburnett-ocean-white.png",
+      "kind": "core",
+      "layout": "full",
+      "position": "middlegame",
+      "expectedPlacement": "r2q1rk1/pp1nbppp/2p1pn2/3p4/2PP4/2N1PN2/PP2BPPP/R1BQ1RK1",
+      "pieceSet": "cburnett",
+      "theme": "ocean",
+      "orientation": "white",
+      "orientationAsShown": "white",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "deviceScaleFactor": 1,
+      "boardSize": 720,
+      "transparentBackground": false,
+      "expected": {
+        "placement": "r2q1rk1/pp1nbppp/2p1pn2/3p4/2PP4/2N1PN2/PP2BPPP/R1BQ1RK1",
+        "rawPlacement": "r2q1rk1/pp1nbppp/2p1pn2/3p4/2PP4/2N1PN2/PP2BPPP/R1BQ1RK1",
+        "orientation": "white",
+        "reliable": true,
+        "plausible": true,
+        "width": 1440,
+        "height": 900,
+        "boardRect": {
+          "x0": 286,
+          "y0": 114,
+          "x1": 1006,
+          "y1": 834
+        },
+        "boardTolerancePx": 12
+      },
+      "notes": "Página completa, medio juego, piezas cburnett, tablero océano, blancas abajo."
+    },
+    {
+      "id": "09-full-startpos-maestro-brown-white-2x",
+      "file": "09-full-startpos-maestro-brown-white-2x.png",
+      "kind": "core",
+      "layout": "full",
+      "position": "startpos",
+      "expectedPlacement": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR",
+      "pieceSet": "maestro",
+      "theme": "brown",
+      "orientation": "white",
+      "orientationAsShown": "white",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "deviceScaleFactor": 2,
+      "boardSize": 640,
+      "transparentBackground": false,
+      "expected": {
+        "placement": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR",
+        "rawPlacement": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR",
+        "orientation": "white",
+        "reliable": true,
+        "plausible": true,
+        "width": 2560,
+        "height": 1600,
+        "boardRect": {
+          "x0": 492,
+          "y0": 204,
+          "x1": 1772,
+          "y1": 1484
+        },
+        "boardTolerancePx": 12
+      },
+      "notes": "Captura retina 2560x1600 (viewport 1280x800 a 2x): fenshot reduce a 1600; valida el mapeo de esquinas y maxDim."
+    },
+    {
+      "id": "10-crop-middlegame-cburnett-green-white-alpha",
+      "file": "10-crop-middlegame-cburnett-green-white-alpha.png",
+      "kind": "core",
+      "layout": "crop",
+      "position": "middlegame",
+      "expectedPlacement": "r2q1rk1/pp1nbppp/2p1pn2/3p4/2PP4/2N1PN2/PP2BPPP/R1BQ1RK1",
+      "pieceSet": "cburnett",
+      "theme": "green",
+      "orientation": "white",
+      "orientationAsShown": "white",
+      "viewport": {
+        "width": 560,
+        "height": 560
+      },
+      "deviceScaleFactor": 1,
+      "boardSize": 480,
+      "transparentBackground": true,
+      "expected": {
+        "placement": "r2q1rk1/pp1nbppp/2p1pn2/3p4/2PP4/2N1PN2/PP2BPPP/R1BQ1RK1",
+        "rawPlacement": "r2q1rk1/pp1nbppp/2p1pn2/3p4/2PP4/2N1PN2/PP2BPPP/R1BQ1RK1",
+        "orientation": "white",
+        "reliable": true,
+        "plausible": true,
+        "width": 560,
+        "height": 560,
+        "boardRect": {
+          "x0": 40,
+          "y0": 40,
+          "x1": 520,
+          "y1": 520
+        },
+        "boardTolerancePx": 12
+      },
+      "notes": "PNG con fondo transparente (RGBA) y margen de 40px alrededor del tablero."
+    },
+    {
+      "id": "11-negative-article-no-board",
+      "file": "11-negative-article-no-board.png",
+      "kind": "negative",
+      "layout": "negative",
+      "position": null,
+      "expectedPlacement": null,
+      "pieceSet": null,
+      "theme": null,
+      "orientation": null,
+      "orientationAsShown": null,
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "deviceScaleFactor": 1,
+      "boardSize": null,
+      "transparentBackground": false,
+      "expected": {
+        "placement": null,
+        "rawPlacement": null,
+        "orientation": null,
+        "reliable": null,
+        "plausible": null,
+        "width": 1440,
+        "height": 900,
+        "boardRect": null,
+        "acceptUnusable": true
+      },
+      "notes": "Página de artículo sin tablero: recognizeSource debe devolver null."
+    }
+  ]
+}

@@ -1,0 +1,544 @@
+/* ===================== Mesa central ===================== */
+.table-zone {
+  min-width: 0;
+  min-height: 0;
+}
+
+.live-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-width: 0;
+  min-height: 0;
+  padding: 2px 4px 0;
+}
+.live-center > * {
+  width: min(100%, calc(100dvh - 214px));
+  max-width: 730px;
+}
+
+.board-stage {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 10px;
+  align-items: stretch;
+  width: 100%;
+  user-select: none;
+}
+.board-stage--no-bar {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* ===================== Tablero ===================== */
+.chessboard {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--sq-dark);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.09),
+    0 22px 54px rgba(0, 0, 0, 0.42),
+    0 4px 12px rgba(0, 0, 0, 0.3);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  container-type: inline-size;
+}
+.chessboard[data-interactive='false'] {
+  cursor: default;
+}
+
+.chessboard__grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  grid-template-rows: repeat(8, 1fr);
+  width: 100%;
+  height: 100%;
+}
+
+.square {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  overflow: hidden;
+  cursor: default;
+  -webkit-appearance: none;
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.square:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.square.is-light {
+  background: var(--sq-light);
+}
+.square.is-dark {
+  background: var(--sq-dark);
+}
+.square:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+  border-radius: 0;
+  z-index: 7;
+}
+.square.is-movable {
+  cursor: grab;
+}
+.square.is-movable:active {
+  cursor: grabbing;
+}
+
+/* Capas de resaltado */
+.square::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
+.square.is-last::before {
+  opacity: 1;
+  background: rgba(255, 214, 88, 0.4);
+}
+.square.is-selected::before {
+  opacity: 1;
+  background: rgba(200, 245, 106, 0.46);
+  box-shadow: inset 0 0 0 3px rgba(200, 245, 106, 0.95);
+}
+.square.is-hover::before {
+  opacity: 1;
+  background: rgba(200, 245, 106, 0.2);
+  box-shadow: inset 0 0 0 4px rgba(200, 245, 106, 0.85);
+}
+.square.is-check::before {
+  opacity: 1;
+  background: radial-gradient(circle at 50% 50%, rgba(255, 72, 56, 0.95) 0%, rgba(255, 72, 56, 0.55) 42%, rgba(255, 72, 56, 0) 74%);
+}
+
+.square.is-target::after {
+  content: '';
+  position: absolute;
+  z-index: 3;
+  width: 27%;
+  height: 27%;
+  border-radius: 50%;
+  background: rgba(6, 10, 8, 0.32);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12);
+  pointer-events: none;
+}
+.square.is-target.is-capture::after {
+  width: 86%;
+  height: 86%;
+  background: transparent;
+  box-shadow: none;
+  border: clamp(3px, 0.75cqw, 6px) solid rgba(6, 10, 8, 0.3);
+}
+
+.square.is-dragging .piece-img {
+  opacity: 0.2;
+}
+
+.piece-img {
+  position: relative;
+  z-index: 2;
+  width: 89%;
+  height: 89%;
+  object-fit: contain;
+  pointer-events: none;
+  -webkit-user-drag: none;
+  filter: drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, 0.32));
+  transition: transform 0.13s ease;
+}
+.square.is-movable:hover .piece-img {
+  transform: scale(1.04);
+}
+
+.coord {
+  position: absolute;
+  z-index: 6;
+  font-family: var(--font-mono);
+  font-size: max(9px, 1.42cqw);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  pointer-events: none;
+  user-select: none;
+  opacity: 0.94;
+}
+.coord--rank {
+  top: 5.5%;
+  left: 7%;
+}
+.coord--file {
+  right: 7%;
+  bottom: 5.5%;
+}
+.square.is-light .coord {
+  color: var(--coord-light);
+}
+.square.is-dark .coord {
+  color: var(--coord-dark);
+}
+
+/* Flechas */
+.chessboard__arrows {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+.board-arrow__line {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: arrow-draw 0.28s var(--ease-out) forwards;
+}
+.board-arrow__line--under {
+  stroke-dasharray: none;
+  stroke-dashoffset: 0;
+  animation: arrow-fade 0.2s ease 0.08s both;
+}
+.board-arrow__head {
+  animation: arrow-fade 0.18s ease 0.1s both;
+}
+.board-arrow__head--under {
+  animation: arrow-fade-under 0.2s ease 0.08s both;
+}
+
+@keyframes arrow-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes arrow-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 0.96;
+  }
+}
+@keyframes arrow-fade-under {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 0.9;
+  }
+}
+
+/* Pieza arrastrada */
+.drag-piece {
+  position: fixed;
+  z-index: 1000;
+  pointer-events: none;
+  transform: translate(-50%, -52%) scale(1.08);
+  filter: drop-shadow(0 16px 18px rgba(0, 0, 0, 0.45));
+  will-change: left, top;
+}
+.drag-piece img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  -webkit-user-drag: none;
+}
+
+/* Selector de coronación */
+.promotion {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  display: grid;
+  place-items: center;
+  background: rgba(5, 8, 7, 0.62);
+  backdrop-filter: blur(4px);
+  animation: fade-in 0.16s ease;
+}
+.promotion__card {
+  padding: 12px;
+  border-radius: 17px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-lg);
+}
+.promotion__title {
+  display: block;
+  margin-bottom: 9px;
+  text-align: center;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.promotion__options {
+  display: flex;
+  gap: 7px;
+}
+.promotion__option {
+  width: clamp(48px, 9.5cqw, 68px);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface-3);
+  transition:
+    transform 0.16s var(--ease-spring),
+    border-color 0.16s ease,
+    background-color 0.16s ease;
+}
+.promotion__option:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.promotion__option img {
+  width: 84%;
+  height: 84%;
+  object-fit: contain;
+}
+
+/* ===================== Barra de evaluación ===================== */
+.evalbar {
+  position: relative;
+  width: 18px;
+  height: 100%;
+  min-height: 0;
+  border-radius: 9px;
+  overflow: hidden;
+  background: #0b0f0d;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.09),
+    0 8px 22px rgba(0, 0, 0, 0.25);
+}
+.evalbar__side {
+  position: absolute;
+  left: 0;
+  right: 0;
+  transition: height 0.55s var(--ease-out);
+  will-change: height;
+}
+.evalbar__side--white {
+  background: linear-gradient(180deg, #fdfbf4 0%, #e4dfd0 100%);
+}
+.evalbar__side--black {
+  background: linear-gradient(180deg, #303a35 0%, #171d1a 100%);
+}
+.evalbar__mid {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  z-index: 2;
+  height: 1px;
+  background: rgba(200, 245, 106, 0.75);
+  box-shadow: 0 0 7px rgba(200, 245, 106, 0.55);
+}
+.evalbar--idle {
+  background: #0c110f;
+}
+.evalbar__placeholder {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.05) 0px,
+    rgba(255, 255, 255, 0.05) 6px,
+    transparent 6px,
+    transparent 12px
+  );
+}
+
+/* ===================== Tiras de jugador ===================== */
+.player-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 2px;
+}
+.player-strip__who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.player-avatar {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-sm);
+}
+.player-avatar--w {
+  background: linear-gradient(145deg, #f6f3e9 0%, #d7d1c2 100%);
+}
+.player-avatar--b {
+  background: linear-gradient(145deg, #27322c 0%, #0f1512 100%);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+.player-avatar img {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+}
+.player-strip__names {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.player-strip__name-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.player-strip__name {
+  font-size: 13.5px;
+  font-weight: 620;
+  letter-spacing: -0.018em;
+  color: var(--text);
+  white-space: nowrap;
+}
+.player-badge {
+  flex-shrink: 0;
+  padding: 2px 6px;
+  border-radius: 5px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  line-height: 1.3;
+}
+.player-badge--accent {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.player-badge--amber {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+.player-badge--blue {
+  background: var(--blue-soft);
+  color: var(--blue);
+}
+.player-badge--neutral {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-2);
+}
+.player-strip__color {
+  font-size: 11px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.player-strip__captured {
+  display: flex;
+  align-items: center;
+  height: 16px;
+  padding-left: 1px;
+}
+.player-strip__captured img {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  margin-right: -4px;
+  opacity: 0.85;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.3));
+}
+.player-strip__material {
+  margin-left: 9px;
+  font-size: 10.5px;
+  color: var(--text-2);
+}
+
+.player-strip__status {
+  flex-shrink: 0;
+}
+.turn-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line-accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+.turn-pill--amber {
+  border-color: rgba(255, 182, 92, 0.24);
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+.turn-pill--neutral {
+  border-color: var(--line);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-2);
+}
+.turn-pill svg {
+  width: 13px;
+  height: 13px;
+}
+.turn-idle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--text-4);
+  white-space: nowrap;
+}
+.turn-idle svg {
+  width: 12px;
+  height: 12px;
+  opacity: 0.6;
+}
+
+/* ===================== Pie del tablero ===================== */
+.board-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 34px;
+}
+.board-footer__note {
+  min-width: 0;
+  font-size: 11.5px;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.board-footer__actions {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}

@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>Jaque Local — Vision harness</title>
+    <style>
+      body { font-family: Consolas, monospace; background: #111; color: #ddd; padding: 16px; }
+      pre { white-space: pre-wrap; }
+      #stage { position: fixed; left: -99999px; top: 0; opacity: 0; pointer-events: none; }
+    </style>
+  </head>
+  <body>
+    <pre id="log">Cargando harness…</pre>
+    <div id="stage"></div>
+    <script type="module">
+      import {
+        recognizeSource,
+        recognizeVideoFrame,
+        releaseVideoFrameCanvas,
+        warmUpRecognizer,
+      } from '/src/lib/vision/recognizer.ts';
+      import {
+        attachStreamToVideo,
+        isCameraSupported,
+        isScreenCaptureSupported,
+        isSecureCaptureContext,
+        stopMediaStream,
+      } from '/src/lib/vision/capture.ts';
+
+      const logEl = document.getElementById('log');
+      const log = (...args) => {
+        logEl.textContent += '\n' + args.map(String).join(' ');
+      };
+
+      async function fetchBlob(url) {
+        const res = await fetch(url, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`No se pudo cargar ${url}: HTTP ${res.status}`);
+        return await res.blob();
+      }
+
+      function loadImage(url) {
+        return new Promise((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = () => reject(new Error(`No se pudo cargar la imagen ${url}`));
+          img.src = url;
+        });
+      }
+
+      function toError(err) {
+        return { __error: err && err.message ? err.message : String(err) };
+      }
+
+      window.__visionHarness = {
+        ready: true,
+        capabilities() {
+          return {
+            secureContext: isSecureCaptureContext(),
+            cameraSupported: isCameraSupported(),
+            screenCaptureSupported: isScreenCaptureSupported(),
+          };
+        },
+        warmUp() {
+          warmUpRecognizer();
+        },
+        async recognizeUrl(url, as = 'file') {
+          try {
+            if (as === 'file') {
+              const blob = await fetchBlob(url);
+              const file = new File([blob], url.split('/').pop() || 'fixture.png', {
+                type: blob.type || 'image/png',
+              });
+              return await recognizeSource(file);
+            }
+            if (as === 'blob') {
+              return await recognizeSource(await fetchBlob(url));
+            }
+            if (as === 'image') {
+              const img = await loadImage(url);
+              return await recognizeSource(img);
+            }
+            if (as === 'bitmap') {
+              const bmp = await createImageBitmap(await fetchBlob(url));
+              try {
+                return await recognizeSource(bmp);
+              } finally {
+                bmp.close();
+              }
+            }
+            throw new Error(`Origen no soportado: ${as}`);
+          } catch (err) {
+            return toError(err);
+          }
+        },
+        async recognizeUrlWithMaxDim(url, maxDim, as = 'file') {
+          try {
+            const blob = await fetchBlob(url);
+            const file = new File([blob], url.split('/').pop() || 'fixture.png', {
+              type: blob.type || 'image/png',
+            });
+            if (as === 'image') {
+              const img = await loadImage(url);
+              return await recognizeSource(img, { maxDim });
+            }
+            if (as === 'bitmap') {
+              const bmp = await createImageBitmap(blob);
+              try {
+                return await recognizeSource(bmp, { maxDim });
+              } finally {
+                bmp.close();
+              }
+            }
+            return await recognizeSource(file, { maxDim });
+          } catch (err) {
+            return toError(err);
+          }
+        },
+        /** recognizeVideoFrame sobre un <video> sin fuente debe devolver null. */
+        async emptyVideoCheck() {
+          try {
+            const video = document.createElement('video');
+            const read = await recognizeVideoFrame(video);
+            return { read, videoWidth: video.videoWidth, videoHeight: video.videoHeight };
+          } catch (err) {
+            return toError(err);
+          }
+        },
+        /**
+         * Prueba attachStreamToVideo + stopMediaStream con un stream de canvas:
+         * comprueba que el <video> queda silenciado, reproduciendo y con
+         * dimensiones, y que stopMediaStream deja la pista en 'ended'.
+         */
+        async attachStreamCheck(url) {
+          const stage = document.getElementById('stage');
+          let video = null;
+          let stream = null;
+          let canvas = null;
+          try {
+            const img = await loadImage(url);
+            canvas = document.createElement('canvas');
+            canvas.width = img.naturalWidth;
+            canvas.height = img.naturalHeight;
+            canvas.getContext('2d').drawImage(img, 0, 0);
+            stage.appendChild(canvas);
+            stream = canvas.captureStream(15);
+            const track = stream.getVideoTracks()[0];
+            if (track && typeof track.requestFrame === 'function') {
+              try {
+                track.requestFrame();
+              } catch {
+                /* opcional */
+              }
+            }
+            video = document.createElement('video');
+            stage.appendChild(video);
+            await attachStreamToVideo(video, stream);
+            const info = {
+              videoWidth: video.videoWidth,
+              videoHeight: video.videoHeight,
+              muted: video.muted,
+              playsInline: video.playsInline,
+              paused: video.paused,
+              readyState: video.readyState,
+              srcIsStream: video.srcObject === stream,
+            };
+            stopMediaStream(stream);
+            info.trackState = track ? track.readyState : 'none';
+            return info;
+          } catch (err) {
+            return toError(err);
+          } finally {
+            if (video) {
+              try {
+                video.pause();
+              } catch {
+                /* nada */
+              }
+              video.srcObject = null;
+              video.remove();
+            }
+            if (stream) stream.getTracks().forEach((t) => t.stop());
+            if (canvas) canvas.remove();
+          }
+        },
+        /**
+         * Dibuja la imagen en un canvas (a tamaño natural o forzado), lo
+         * convierte en stream de vídeo y reconoce un fotograma con
+         * recognizeVideoFrame. Devuelve también las dimensiones del vídeo/canvas.
+         */
+        async recognizeVideoUrl(url, opts = {}) {
+          const stage = document.getElementById('stage');
+          let video = null;
+          let stream = null;
+          let canvas = null;
+          try {
+            const img = await loadImage(url);
+            canvas = document.createElement('canvas');
+            canvas.width = opts.drawWidth || img.naturalWidth;
+            canvas.height = opts.drawHeight || img.naturalHeight;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            stage.appendChild(canvas);
+
+            stream = canvas.captureStream(15);
+            const track = stream.getVideoTracks()[0];
+            video = document.createElement('video');
+            video.muted = true;
+            video.playsInline = true;
+            video.autoplay = true;
+            video.srcObject = stream;
+            stage.appendChild(video);
+
+            if (track && typeof track.requestFrame === 'function') {
+              try {
+                track.requestFrame();
+              } catch {
+                /* opcional */
+              }
+            }
+            await video.play();
+
+            const deadline = performance.now() + 5000;
+            while (
+              (video.videoWidth === 0 || video.videoHeight === 0 || video.readyState < 2) &&
+              performance.now() < deadline
+            ) {
+              if (track && typeof track.requestFrame === 'function') {
+                try {
+                  track.requestFrame();
+                } catch {
+                  /* opcional */
+                }
+              }
+              await new Promise((r) => setTimeout(r, 30));
+            }
+            if (video.videoWidth === 0 || video.videoHeight === 0) {
+              throw new Error('El vídeo de prueba no recibió fotogramas (videoWidth = 0).');
+            }
+            await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+            const read = await recognizeVideoFrame(video, undefined, opts.recognize);
+            return {
+              read,
+              videoWidth: video.videoWidth,
+              videoHeight: video.videoHeight,
+              canvasWidth: canvas.width,
+              canvasHeight: canvas.height,
+            };
+          } catch (err) {
+            return toError(err);
+          } finally {
+            releaseVideoFrameCanvas();
+            if (video) {
+              try {
+                video.pause();
+              } catch {
+                /* nada */
+              }
+              video.srcObject = null;
+              video.remove();
+            }
+            if (stream) stream.getTracks().forEach((t) => t.stop());
+            if (canvas) canvas.remove();
+          }
+        },
+      };
+      log('Harness listo');
+    </script>
+  </body>
+</html>

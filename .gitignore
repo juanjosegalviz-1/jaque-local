@@ -1,0 +1,42 @@
+# Dependencias y compilación
+node_modules/
+dist/
+.vite/
+coverage/
+
+# Secretos y certificados locales: NUNCA se suben al repositorio
+.certs/
+*.pem
+*.key
+*.p12
+*.pfx
+.env
+.env.*
+!.env.example
+
+# Datos locales y temporales
+logs/
+*.log
+.cache/
+.chrome-profile/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Motor Stockfish: binario descargable con `npm run setup:engine`
+# (la licencia GPL en engine/Stockfish-Copying.txt sí se versiona)
+engine/*.exe
+engine/stockfish
+engine/*.zip
+engine/*.tar.gz
+engine/*.7z
+
+# Recursos generados por `npm install` / `npm run setup:assets`
+public/models/chess-tiles-v2.onnx
+public/ort/
+
+# Artefactos de pruebas
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
