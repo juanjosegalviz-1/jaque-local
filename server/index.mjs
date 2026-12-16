@@ -25,7 +25,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 export const APP_NAME = 'Jaque Local';
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '2.0.0';
 export const WS_PATH = '/ws/engine';
 
 const PROJECT_ROOT = path.resolve(__dirname, '..');

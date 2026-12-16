@@ -23,9 +23,11 @@ test.describe('Jaque Local', () => {
     await waitRecommendation(page);
     await expect(page.locator('.rec-label').first()).toContainText('Tu mejor jugada');
     await expect(page.locator('.engine-chip')).toContainText('Stockfish 19');
+    await expect(page.locator('.engine-chip')).toContainText('Verdugo');
     await expect(page.locator('.line-row').first()).toBeVisible();
-    // El presupuesto de tiempo cierra la búsqueda: nunca se queda "pensando" indefinidamente.
-    await expect(page.locator('.rec-engine').first()).toContainText('Análisis estable', { timeout: 6000 });
+    // El perfil Verdugo profundiza hasta 9 s y cierra solo: nunca se queda "pensando" indefinidamente.
+    await expect(page.locator('.rec-engine').first()).toContainText('Análisis estable', { timeout: 14_000 });
+    await expect(page.locator('.rec-win')).toContainText('Victoria');
 
     // Las piezas se mueven por teclado y actualizan el análisis.
     await page.getByRole('button', { name: 'Ajustes' }).click();
@@ -41,6 +43,19 @@ test.describe('Jaque Local', () => {
   });
 
   test('tablero: jugar, clasificar, deshacer y recuperar la sesión del historial', async ({ page }) => {
+    const engineRequests: Array<{ type?: string; fen?: string; movesBaseFen?: string; moves?: string[] }> = [];
+    page.on('websocket', (ws) => {
+      if (!ws.url().includes('/ws/engine')) return;
+      ws.on('framesent', (event) => {
+        const payload = typeof event.payload === 'string' ? event.payload : Buffer.from(event.payload).toString('utf8');
+        if (!payload.includes('"type":"analyze"')) return;
+        try {
+          engineRequests.push(JSON.parse(payload));
+        } catch {
+          /* frame parcial */
+        }
+      });
+    });
     await page.goto('/');
     await page.waitForSelector('.chessboard');
     await waitRecommendation(page);
@@ -60,6 +75,22 @@ test.describe('Jaque Local', () => {
     await page.locator('.board-screen [data-square="e5"]').click();
     await expect(page.locator('.rec-label').first()).toContainText('Tu mejor jugada');
     await expect(page.locator('.movelist__row').first()).toContainText('e4');
+
+    // El cliente envía el historial UCI a Stockfish para que evite repeticiones y
+    // respete la regla de 50 jugadas (clave para rematar partidas ganadas).
+    await expect
+      .poll(() =>
+        engineRequests.some(
+          (m) =>
+            m.type === 'analyze' &&
+            typeof m.fen === 'string' &&
+            m.fen.includes('/4p3/4P3/') &&
+            typeof m.movesBaseFen === 'string' &&
+            m.movesBaseFen.startsWith('rnbqkbnr/pppppppp/') &&
+            JSON.stringify(m.moves) === JSON.stringify(['e2e4', 'e7e5']),
+        ),
+      )
+      .toBe(true);
 
     // 2. Qh5?! (se clasifica como imprecisión/error, no como mejor)
     await page.locator('.board-screen [data-square="d1"]').click();
@@ -232,9 +263,14 @@ test.describe('Jaque Local', () => {
     const modal = page.locator('.modal');
     await expect(modal).toBeVisible();
     const levelGroup = modal.getByRole('group', { name: 'Nivel de análisis' });
-    await expect(levelGroup).toContainText('Máx. 0,45 s');
+    await expect(levelGroup).toContainText('Máx. 0,4 s');
     await expect(levelGroup).toContainText('Máx. 1,2 s');
-    await expect(levelGroup).toContainText('Máx. 4,2 s');
+    await expect(levelGroup).toContainText('Máx. 4,5 s');
+    await expect(levelGroup).toContainText('Verdugo');
+    await expect(levelGroup).toContainText('Máx. 9 s');
+    await expect(levelGroup.locator('button.is-active')).toContainText('Verdugo');
+    await expect(modal).toContainText('Remate Verdugo');
+    await expect(modal).toContainText('Perfil Verdugo');
     await expect(modal.getByRole('button', { name: /Reiniciar motor/ })).toBeVisible();
     const dataSection = modal.locator('.settings-section', { hasText: 'Datos y rendimiento' });
     await dataSection.scrollIntoViewIfNeeded();

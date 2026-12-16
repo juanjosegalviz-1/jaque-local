@@ -132,12 +132,16 @@ export function useOverlay({ capture, live, engine, model }: UseOverlayArgs): Ov
               : model.scorePlayerPawns < -0.3
                 ? 'bad'
                 : 'neutral';
+        const winSuffix =
+          line.score.type === 'cp' && model.winChancePlayer !== null
+            ? ` · ${Math.round(model.winChancePlayer * 100)}%`
+            : '';
         move = {
           from: parsed.from,
           to: parsed.to,
           tone,
           title: `${tone === 'user' ? 'TU JUGADA' : 'RIVAL'} · ${san}`,
-          evalText: model.evalTextPlayer ?? '',
+          evalText: `${model.evalTextPlayer ?? ''}${winSuffix}`,
           evalTone,
         };
         status = 'ready';

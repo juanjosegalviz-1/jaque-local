@@ -28,7 +28,7 @@ export function RecommendationCard({
   context,
   pieceSet,
 }: RecommendationCardProps) {
-  const { info, turn, bestLine, openingLabel, evalTextPlayer, scorePlayerPawns, advantageUserLabel, advantageLabel, advantageTone } = model;
+  const { info, turn, bestLine, openingLabel, evalTextPlayer, scorePlayerPawns, winChancePlayer, advantageUserLabel, advantageLabel, advantageTone } = model;
   const fresh = snapshot && snapshot.fen === fen ? snapshot : null;
 
   // Posición terminada
@@ -141,7 +141,16 @@ export function RecommendationCard({
     scorePlayerPawns === null ? 'neutral' : scorePlayerPawns > 0.3 ? 'good' : scorePlayerPawns < -0.3 ? 'bad' : 'neutral';
   const complete = Boolean(fresh?.complete);
   const stable = complete && !isAnalyzing;
-  const stateLabel = stable ? 'Análisis estable' : complete ? 'En caché · actualizando' : 'Mejorando en directo';
+  // Con el perfil Verdugo el motor sigue profundizando hasta 9 s, pero la jugada ya
+  // es plenamente utilizable en cuanto alcanza profundidad alta (~0,1-0,4 s).
+  const solid = !stable && Boolean(fresh && fresh.depth >= 18 && bestLine.pv.length > 0);
+  const stateLabel = stable
+    ? 'Análisis estable'
+    : complete
+      ? 'En caché · actualizando'
+      : solid
+        ? 'Jugada sólida'
+        : 'Mejorando en directo';
 
   return (
     <section className={`rec-card ${rivalMove ? 'rec-card--rival' : ''}`} aria-live="polite">
@@ -180,6 +189,11 @@ export function RecommendationCard({
 
       <div className="rec-sub">
         <span className={`rec-adv rec-adv--${advantageTone}`}>{advantageUserLabel}</span>
+        {winChancePlayer !== null && (
+          <span className="rec-win" title="Probabilidad de victoria estimada por Stockfish (WDL)">
+            Victoria {Math.round(winChancePlayer * 100)}%
+          </span>
+        )}
         {advantageLabel && advantageLabel !== advantageUserLabel && advantageTone !== 'neutral' && (
           <span className="rec-adv-detail">{advantageLabel}</span>
         )}

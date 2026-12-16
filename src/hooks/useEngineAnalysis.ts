@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { AppSettings, EngineInfo, EngineLine, EngineSnapshot, EngineStatus } from '../types';
+import type { AppSettings, EngineInfo, EngineLine, EngineSnapshot, EngineStatus, MoveRecord } from '../types';
 import { engineClient } from '../lib/engine/client';
 import type { AnalysisMessage, BestMoveMessage, ErrorMessage, ReadyMessage, StoppedMessage } from '../lib/engine/protocol';
+import { buildEngineHistory } from '../lib/chess/history';
 import { pvToSan } from '../lib/chess/pv';
 import { inspectPosition } from '../lib/chess/position';
+import { orderEngineLines } from '../lib/chess/verdugo';
 
 export interface AnalysisBudget {
   /** Límite de profundidad (null = sin límite de profundidad). */
@@ -17,9 +19,11 @@ export interface AnalysisBudget {
  * siempre (nunca se queda "pensando" minutos) y libera CPU para la captura.
  */
 export const ANALYSIS_BUDGETS: Record<AppSettings['analysisMode'], AnalysisBudget> = {
-  fast: { depth: 18, movetimeMs: 450 },
-  balanced: { depth: 26, movetimeMs: 1200 },
-  max: { depth: 36, movetimeMs: 4200 },
+  fast: { depth: 22, movetimeMs: 400 },
+  balanced: { depth: 30, movetimeMs: 1200 },
+  max: { depth: 42, movetimeMs: 4500 },
+  // Perfil Verdugo: búsqueda profunda de élite; la primera línea sigue saliendo en milisegundos.
+  ultra: { depth: 64, movetimeMs: 9000 },
 };
 
 export const MAX_ANALYSIS_CACHE = 72;
@@ -28,8 +32,14 @@ const AUTO_TRIM_CACHE = 24;
 const FIRST_RESPONSE_WATCHDOG_MS = 2200;
 /** Durante una búsqueda en curso se permite una iteración profunda más lenta. */
 const STALL_WATCHDOG_MS = 6500;
+const WATCHDOG_BUDGET_MARGIN_MS = 3500;
 const FLUSH_MS = 55;
 const MAX_SAN_CACHE = 700;
+
+/** Vigilancia de estancamiento adaptada al presupuesto (nunca corta una búsqueda de 9 s). */
+export function stallWatchdogFor(budget: AnalysisBudget): number {
+  return Math.max(STALL_WATCHDOG_MS, (budget.movetimeMs ?? 0) + WATCHDOG_BUDGET_MARGIN_MS);
+}
 
 export interface EngineAnalysisState {
   snapshot: EngineSnapshot | null;
@@ -42,8 +52,8 @@ export interface EngineAnalysisState {
 /* Caché LRU en memoria (nunca se guarda en disco ni sale del navegador). */
 const analysisCache = new Map<string, EngineSnapshot>();
 
-function cacheKey(fen: string, s: Pick<AppSettings, 'analysisMode' | 'multiPv'>): string {
-  return `${s.analysisMode}|${s.multiPv}|${fen}`;
+function cacheKey(fen: string, s: Pick<AppSettings, 'analysisMode' | 'multiPv' | 'fastWin'>, historySig = ''): string {
+  return `${s.analysisMode}|${s.multiPv}|${s.fastWin ? 'verdugo' : 'clasico'}|${historySig}|${fen}`;
 }
 
 function cacheGet(key: string): EngineSnapshot | null {
@@ -118,13 +128,18 @@ export function purgeAnalysisCache(): number {
  * líneas principales en streaming. Cada petición lleva un presupuesto de tiempo
  * máximo; si el motor no responde, un watchdog reconecta y reintenta solo.
  */
-export function useEngineAnalysis(fen: string | null, settings: AppSettings): EngineAnalysisState {
+export function useEngineAnalysis(
+  fen: string | null,
+  settings: AppSettings,
+  historyRecords?: readonly MoveRecord[] | null,
+): EngineAnalysisState {
   const [snapshot, setSnapshot] = useState<EngineSnapshot | null>(null);
   const [status, setStatus] = useState<EngineStatus>(() => engineClient.getStatus());
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [engineError, setEngineError] = useState<string | null>(null);
 
   const fenRef = useRef<string | null>(fen);
+  const historyRecordsRef = useRef<readonly MoveRecord[] | null | undefined>(historyRecords);
   const readyRef = useRef(false);
   const terminalRef = useRef(true);
   const settingsRef = useRef(settings);
@@ -138,6 +153,7 @@ export function useEngineAnalysis(fen: string | null, settings: AppSettings): En
   const mountedRef = useRef(true);
 
   settingsRef.current = settings;
+  historyRecordsRef.current = historyRecords;
 
   const clearFlush = useCallback(() => {
     if (flushTimerRef.current) {
@@ -188,10 +204,12 @@ export function useEngineAnalysis(fen: string | null, settings: AppSettings): En
     if (!currentFen || terminalRef.current) return;
     const raw = [...rawLinesRef.current.values()].sort((a, b) => a.multipv - b.multipv);
     if (!raw.length) return;
-    const lines: EngineLine[] = raw.map((info) => ({
+    const mapped: EngineLine[] = raw.map((info) => ({
       ...info,
       pvSan: getSan(currentFen, info.pv),
     }));
+    // Remate Verdugo: recomendada práctica primero (más % de victoria / mate más corto).
+    const lines = orderEngineLines(mapped, settingsRef.current.fastWin);
     const meta = metaRef.current;
     const maxLineDepth = lines.reduce((acc, line) => Math.max(acc, line.depth), 0);
     const next: EngineSnapshot = {
@@ -222,7 +240,8 @@ export function useEngineAnalysis(fen: string | null, settings: AppSettings): En
     clearWatchdog();
     rawLinesRef.current.clear();
     metaRef.current = { depth: 0, seldepth: 0, nodes: 0, nps: 0, timeMs: 0, complete: false };
-    currentKeyRef.current = currentFen ? cacheKey(currentFen, s) : null;
+    const history = currentFen ? buildEngineHistory(currentFen, historyRecordsRef.current) : null;
+    currentKeyRef.current = currentFen ? cacheKey(currentFen, s, history?.signature ?? '') : null;
 
     if (!currentFen) {
       terminalRef.current = true;
@@ -254,7 +273,8 @@ export function useEngineAnalysis(fen: string | null, settings: AppSettings): En
 
     setEngineError(null);
     setIsAnalyzing(true);
-    engineClient.analyze(currentFen, s.multiPv, budget.depth, budget.movetimeMs);
+    // El historial permite a Stockfish evitar tablas por repetición y respetar la regla de 50 jugadas.
+    engineClient.analyze(currentFen, s.multiPv, budget.depth, budget.movetimeMs, history);
     // Primera respuesta esperada en milisegundos; si no llega, se reintenta solo.
     armWatchdog(currentFen, FIRST_RESPONSE_WATCHDOG_MS);
   }, [armWatchdog, clearFlush, clearWatchdog]);
@@ -287,7 +307,7 @@ export function useEngineAnalysis(fen: string | null, settings: AppSettings): En
         if (!fenRef.current || msg.fen !== fenRef.current || terminalRef.current) return;
         if (!Number.isFinite(msg.depth)) return;
         const multipv = msg.multipv > 0 ? msg.multipv : 1;
-        rawLinesRef.current.set(multipv, {
+        const record: EngineInfo = {
           fen: msg.fen,
           depth: msg.depth,
           seldepth: msg.seldepth ?? 0,
@@ -297,14 +317,28 @@ export function useEngineAnalysis(fen: string | null, settings: AppSettings): En
           nps: msg.nps ?? 0,
           timeMs: msg.timeMs ?? 0,
           pv: msg.pv,
-        });
+        };
+        const wdl = msg.wdl;
+        if (
+          wdl &&
+          Number.isFinite(wdl.win) &&
+          Number.isFinite(wdl.draw) &&
+          Number.isFinite(wdl.loss) &&
+          wdl.win >= 0 &&
+          wdl.draw >= 0 &&
+          wdl.loss >= 0
+        ) {
+          record.wdl = { win: wdl.win, draw: wdl.draw, loss: wdl.loss };
+        }
+        rawLinesRef.current.set(multipv, record);
         const meta = metaRef.current;
         meta.depth = Math.max(meta.depth, msg.depth);
         meta.seldepth = Math.max(meta.seldepth, msg.seldepth ?? 0);
         meta.nodes = Math.max(meta.nodes, msg.nodes ?? 0);
         meta.nps = msg.nps || meta.nps;
         meta.timeMs = Math.max(meta.timeMs, msg.timeMs ?? 0);
-        armWatchdog(msg.fen, STALL_WATCHDOG_MS);
+        const activeBudget = ANALYSIS_BUDGETS[settingsRef.current.analysisMode] ?? ANALYSIS_BUDGETS.balanced;
+        armWatchdog(msg.fen, stallWatchdogFor(activeBudget));
         scheduleFlush();
       }),
       engineClient.on('bestmove', (msg: BestMoveMessage) => {
@@ -366,7 +400,15 @@ export function useEngineAnalysis(fen: string | null, settings: AppSettings): En
   useEffect(() => {
     fenRef.current = fen;
     startAnalysis();
-  }, [fen, settings.multiPv, settings.analysisMode, settings.threads, settings.hashMb, startAnalysis]);
+  }, [
+    fen,
+    settings.multiPv,
+    settings.analysisMode,
+    settings.threads,
+    settings.hashMb,
+    settings.fastWin,
+    startAnalysis,
+  ]);
 
   const reconnect = useCallback(() => {
     readyRef.current = false;

@@ -20,6 +20,7 @@ import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { Chess } from 'chess.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -35,12 +36,20 @@ const MIN_MOVETIME_MS = 40;
 const MAX_MOVETIME_MS = 60_000;
 const STOP_GRACE_MS = 900;
 const AUTO_RESTART_LIMIT = 3;
+const MAX_HISTORY_MOVES = 1000;
 
 const CPU_COUNT = Math.max(1, typeof os.availableParallelism === 'function' ? os.availableParallelism() : os.cpus().length);
 
-/** Valores por defecto razonables para una máquina de escritorio. */
-export const DEFAULT_THREADS = Math.min(8, Math.max(1, CPU_COUNT - 1));
-export const DEFAULT_HASH_MB = 128;
+/**
+ * Valores por defecto de alto rendimiento: casi todos los hilos lógicos
+ * (reservando 1-2 para la captura y la interfaz), 1 GB de hash en equipos
+ * normales y MultiPV 1 para dar toda la anchura a la mejor jugada.
+ */
+export const DEFAULT_THREADS = Math.max(
+  1,
+  CPU_COUNT <= 2 ? CPU_COUNT : Math.min(32, CPU_COUNT >= 12 ? CPU_COUNT - 2 : CPU_COUNT - 1),
+);
+export const DEFAULT_HASH_MB = CPU_COUNT >= 8 ? 1024 : 512;
 export const DEFAULT_MULTI_PV = 1;
 
 /** Límites de configuración [min, max]. */
@@ -276,6 +285,45 @@ export function validateFen(fen) {
   return null;
 }
 
+const UCI_MOVE_RE = /^[a-h][1-8][a-h][1-8][qrbn]?$/;
+
+/**
+ * Valida un historial baseFen + jugadas UCI y comprueba que al reproducirlo se
+ * llega a la misma posición (placement, turno, enroque y al paso) que `fen`.
+ * Devuelve { baseFen, moves } normalizados o null si no es utilizable; nunca lanza.
+ * @param {unknown} baseFenRaw
+ * @param {unknown} movesRaw
+ * @param {string} fen FEN actual ya validado.
+ * @returns {{ baseFen: string, moves: string[] }|null}
+ */
+export function validateHistoryMoves(baseFenRaw, movesRaw, fen) {
+  if (typeof baseFenRaw !== 'string' || !Array.isArray(movesRaw) || movesRaw.length === 0) return null;
+  if (movesRaw.length > MAX_HISTORY_MOVES) return null;
+  if (validateFen(baseFenRaw) !== null || validateFen(fen) !== null) return null;
+  const baseFen = baseFenRaw.trim().replace(/\s+/g, ' ');
+  const moves = [];
+  for (const raw of movesRaw) {
+    if (typeof raw !== 'string') return null;
+    const move = raw.trim().toLowerCase();
+    if (!UCI_MOVE_RE.test(move)) return null;
+    moves.push(move);
+  }
+  try {
+    const chess = new Chess(baseFen);
+    for (const move of moves) {
+      const from = move.slice(0, 2);
+      const to = move.slice(2, 4);
+      const promotion = move.length > 4 ? move[4] : undefined;
+      chess.move(promotion ? { from, to, promotion } : { from, to });
+    }
+    const positionOf = (value) => value.trim().replace(/\s+/g, ' ').split(' ').slice(0, 4).join(' ');
+    if (positionOf(chess.fen()) !== positionOf(fen)) return null;
+  } catch {
+    return null;
+  }
+  return { baseFen, moves };
+}
+
 /**
  * Parsea una línea `info` UCI. Devuelve null si no trae depth + score + pv (p. ej. `info string`,
  * `info currmove`, etc.). multipv por defecto = 1; nodes/nps/time ausentes = 0.
@@ -294,6 +342,7 @@ export function parseInfoLine(line) {
   let nps = 0;
   let timeMs = 0;
   let pv = null;
+  let wdl = null;
 
   for (let i = 1; i < tokens.length; i++) {
     const tok = tokens[i];
@@ -331,8 +380,24 @@ export function parseInfoLine(line) {
         // El token opcional `lowerbound` / `upperbound` se ignora en la siguiente iteración.
         break;
       }
+      case 'wdl': {
+        const win = parseInt(tokens[++i], 10);
+        const draw = parseInt(tokens[++i], 10);
+        const loss = parseInt(tokens[++i], 10);
+        if (
+          Number.isFinite(win) &&
+          Number.isFinite(draw) &&
+          Number.isFinite(loss) &&
+          win >= 0 &&
+          draw >= 0 &&
+          loss >= 0
+        ) {
+          wdl = { win, draw, loss };
+        }
+        break;
+      }
       default:
-        // hashfull, tbhits, wdl, currmove, currmovenumber, refutation... se ignoran.
+        // hashfull, tbhits, currmove, currmovenumber, refutation... se ignoran.
         break;
     }
   }
@@ -341,7 +406,7 @@ export function parseInfoLine(line) {
   if (!score || !pv || pv.length === 0) return null;
   if (!Number.isFinite(multipv) || multipv < 1) multipv = 1;
 
-  return {
+  const info = {
     depth,
     seldepth: Number.isFinite(seldepth) && seldepth > 0 ? seldepth : depth,
     multipv,
@@ -351,6 +416,8 @@ export function parseInfoLine(line) {
     timeMs: Number.isFinite(timeMs) && timeMs >= 0 ? timeMs : 0,
     pv: pv.slice(0, MAX_PV_MOVES),
   };
+  if (wdl) info.wdl = wdl;
+  return info;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -361,6 +428,7 @@ export function parseInfoLine(line) {
  * @typedef {object} SearchRequest
  * @property {string} fen           FEN original del cliente (se devuelve tal cual en las respuestas).
  * @property {string} fenForEngine  FEN normalizado (espacios simples) para UCI.
+ * @property {string} positionCommand  Línea UCI `position ...` (con historial si es válido).
  * @property {number} multiPv
  * @property {number|null} depth   null = `go infinite`.
  */
@@ -638,10 +706,19 @@ export class StockfishEngine extends EventEmitter {
       }
     }
 
+    // Historial opcional (repeticiones / regla de 50 jugadas). Si no es válido o no
+    // coincide con el FEN actual, se ignora sin romper nada y se analiza solo el FEN.
+    const history = validateHistoryMoves(input.movesBaseFen, input.moves, rawFen);
+    const fenForEngine = rawFen.trim().replace(/\s+/g, ' ');
+    const positionCommand = history
+      ? `position fen ${history.baseFen} moves ${history.moves.join(' ')}`
+      : `position fen ${fenForEngine}`;
+
     /** @type {SearchRequest} */
     const req = {
       fen: rawFen,
-      fenForEngine: rawFen.trim().replace(/\s+/g, ' '),
+      fenForEngine,
+      positionCommand,
       multiPv,
       depth,
       movetimeMs,
@@ -772,7 +849,7 @@ export class StockfishEngine extends EventEmitter {
       graceTimer: null,
     };
     this.active = active;
-    this._write(`position fen ${req.fenForEngine}`);
+    this._write(req.positionCommand ?? `position fen ${req.fenForEngine}`);
     this._write(req.depth !== null ? `go depth ${req.depth}` : 'go infinite');
 
     // Presupuesto de tiempo: al agotarse se pide `stop` y se vigila la respuesta.
@@ -841,6 +918,8 @@ export class StockfishEngine extends EventEmitter {
     this._sendOption('Threads', this.desired.threads);
     this._sendOption('Hash', this.desired.hashMb);
     this._sendOption('MultiPV', this.desired.multiPv);
+    // WDL calibrado (victoria/tablas/derrota) para el Remate Verdugo y la UI.
+    this._sendOption('UCI_ShowWDL', 'true');
     this.applied = { ...this.desired };
     this.phase = 'init-ready';
     this._write('isready');
@@ -876,18 +955,21 @@ export class StockfishEngine extends EventEmitter {
     if (!active || active.superseded) return;
     const info = parseInfoLine(line);
     if (!info) return;
-    this._emit({
+    const { wdl, ...rest } = info;
+    const message = {
       type: 'analysis',
       fen: active.fen,
-      depth: info.depth,
-      seldepth: info.seldepth,
-      multipv: info.multipv,
-      score: info.score,
-      nodes: info.nodes,
-      nps: info.nps,
-      timeMs: info.timeMs,
-      pv: info.pv,
-    });
+      depth: rest.depth,
+      seldepth: rest.seldepth,
+      multipv: rest.multipv,
+      score: rest.score,
+      nodes: rest.nodes,
+      nps: rest.nps,
+      timeMs: rest.timeMs,
+      pv: rest.pv,
+    };
+    if (wdl) message.wdl = wdl;
+    this._emit(message);
   }
 
   _onBestmove(line) {

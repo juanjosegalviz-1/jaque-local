@@ -208,8 +208,19 @@ export class EngineClient {
     this.send({ type: 'configure', threads, hashMb, multiPv });
   }
 
-  analyze(fen: string, multiPv: number, depth: number | null, movetimeMs: number | null = null): void {
-    this.send({ type: 'analyze', fen, multiPv, depth, movetimeMs });
+  analyze(
+    fen: string,
+    multiPv: number,
+    depth: number | null,
+    movetimeMs: number | null = null,
+    history: { baseFen: string; moves: string[] } | null = null,
+  ): void {
+    const message: EngineClientMessage = { type: 'analyze', fen, multiPv, depth, movetimeMs };
+    if (history && history.moves.length > 0) {
+      message.movesBaseFen = history.baseFen;
+      message.moves = history.moves;
+    }
+    this.send(message);
   }
 
   stop(): void {

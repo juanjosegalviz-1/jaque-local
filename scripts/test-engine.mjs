@@ -44,6 +44,13 @@ function validateAnalysis(msg, expectedFen, maxMultiPv) {
   assert.ok(Number.isInteger(msg.multipv) && msg.multipv >= 1 && msg.multipv <= maxMultiPv, `multipv inválido: ${msg.multipv}`);
   assert.ok(msg.score && (msg.score.type === 'cp' || msg.score.type === 'mate'), `score.type inválido: ${JSON.stringify(msg.score)}`);
   assert.ok(typeof msg.score.value === 'number' && Number.isFinite(msg.score.value), `score.value inválido: ${msg.score.value}`);
+  if (msg.wdl !== undefined) {
+    assert.ok(msg.wdl && typeof msg.wdl === 'object', 'wdl inválido');
+    for (const key of ['win', 'draw', 'loss']) {
+      assert.ok(Number.isInteger(msg.wdl[key]) && msg.wdl[key] >= 0 && msg.wdl[key] <= 1000, `wdl.${key} inválido: ${msg.wdl[key]}`);
+    }
+    assert.equal(msg.wdl.win + msg.wdl.draw + msg.wdl.loss, 1000, 'wdl debe sumar 1000');
+  }
   assert.ok(Number.isFinite(msg.nodes) && msg.nodes >= 0, `nodes inválido: ${msg.nodes}`);
   assert.ok(Number.isFinite(msg.nps) && msg.nps >= 0, `nps inválido: ${msg.nps}`);
   assert.ok(Number.isFinite(msg.timeMs) && msg.timeMs >= 0, `timeMs inválido: ${msg.timeMs}`);
@@ -56,7 +63,7 @@ function validateAnalysis(msg, expectedFen, maxMultiPv) {
 function validateInfoShape(info, expectedHttpPort) {
   assert.ok(info && typeof info === 'object', '/api/info no devolvió un objeto');
   assert.equal(info.app, 'Jaque Local');
-  assert.equal(info.version, '1.0.0');
+  assert.equal(info.version, '2.0.0');
   assert.ok(info.engine && typeof info.engine === 'object', 'engine ausente');
   assert.equal(typeof info.engine.available, 'boolean');
   assert.equal(info.engine.available, true, 'el motor debería estar disponible');
@@ -362,6 +369,8 @@ async function run() {
     assert.ok([...firstMultipv].every((n) => n >= 1 && n <= 3));
     const firstDepths = firstAnalyses.map((r) => r.msg.depth);
     assert.equal(Math.max(...firstDepths), 14, `profundidad máxima esperada 14, obtenida ${Math.max(...firstDepths)}`);
+    const wdlInfos = firstAnalyses.filter((r) => r.msg.wdl !== undefined);
+    assert.ok(wdlInfos.length >= 1, 'se esperaba WDL de Stockfish (UCI_ShowWDL) en el análisis');
     assert.equal(firstBest.msg.fen, START_FEN);
     assert.match(firstBest.msg.bestmove, UCI_MOVE_RE, `bestmove no UCI: ${firstBest.msg.bestmove}`);
     if (firstBest.msg.ponder !== undefined) assert.match(firstBest.msg.ponder, UCI_MOVE_RE);
@@ -612,9 +621,51 @@ async function run() {
     assert.ok(cancelElapsed <= 2200, `la cancelación debe ser rápida (fue ${cancelElapsed} ms)`);
     check(`búsqueda de 4,2 s reemplazada por otra de 0,22 s → bestmove ${cancelBest.msg.bestmove} en ${cancelElapsed} ms`);
 
+    /* 12. Historial de jugadas (repeticiones / 50 jugadas) ---------------- */
+    console.log('\n[12] historial baseFen + moves (y historial incoherente ignorado)');
+    mark = client.mark();
+    client.send({
+      type: 'analyze',
+      fen: E4_E5_FEN,
+      multiPv: 2,
+      depth: 10,
+      movesBaseFen: START_FEN,
+      moves: ['e2e4', 'e7e5'],
+    });
+    const histBest = await client.waitFor((m) => m.type === 'bestmove' && m.fen === E4_E5_FEN, {
+      since: mark,
+      timeoutMs: 20_000,
+      label: 'bestmove con historial válido',
+    });
+    const histInfos = client.messagesSince(mark, (m) => m.type === 'analysis' && m.fen === E4_E5_FEN);
+    assert.ok(histInfos.length >= 1, 'faltan análisis con historial');
+    for (const { msg } of histInfos) validateAnalysis(msg, E4_E5_FEN, 2);
+    assert.match(histBest.msg.bestmove, UCI_MOVE_RE);
+    check(`historial válido (1.e4 e5) → ${histInfos.length} análisis (d${Math.max(...histInfos.map((r) => r.msg.depth))}), bestmove ${histBest.msg.bestmove}`);
+
+    // Historial que no llega a la posición actual: se ignora y se analiza el FEN.
+    mark = client.mark();
+    client.send({
+      type: 'analyze',
+      fen: E4_E5_FEN,
+      multiPv: 1,
+      depth: 8,
+      movesBaseFen: START_FEN,
+      moves: ['e2e4'],
+    });
+    const fallbackBest = await client.waitFor((m) => m.type === 'bestmove' && m.fen === E4_E5_FEN, {
+      since: mark,
+      timeoutMs: 20_000,
+      label: 'bestmove con historial incoherente',
+    });
+    assert.match(fallbackBest.msg.bestmove, UCI_MOVE_RE);
+    const fallbackErrors = client.messagesSince(mark, (m) => m.type === 'error');
+    assert.equal(fallbackErrors.length, 0, 'un historial incoherente no debe emitir error');
+    check(`historial incoherente ignorado sin error → bestmove ${fallbackBest.msg.bestmove}`);
+
     /* Resumen ---------------------------------------------------------------- */
     const elapsed = ((Date.now() - startedAt) / 1000).toFixed(1);
-    console.log(`\n${'='.repeat(64)}\n  TODO OK - 11 bloques de pruebas superados en ${elapsed} s\n${'='.repeat(64)}\n`);
+    console.log(`\n${'='.repeat(64)}\n  TODO OK - 12 bloques de pruebas superados en ${elapsed} s\n${'='.repeat(64)}\n`);
   } catch (err) {
     console.error('\nFALLÓ LA PRUEBA:');
     console.error(err?.stack || err);

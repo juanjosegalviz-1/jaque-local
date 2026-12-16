@@ -469,6 +469,19 @@
   .segmented button small {
     font-size: 9.5px;
   }
+  .segmented--4 button {
+    padding: 6px 4px;
+  }
+  .segmented--4 button strong {
+    font-size: 11px;
+  }
+  .setting-inline {
+    width: 100%;
+  }
+  .setting-inline .btn {
+    width: 100%;
+    justify-content: center;
+  }
   .share-top {
     grid-template-columns: minmax(0, 1fr);
   }

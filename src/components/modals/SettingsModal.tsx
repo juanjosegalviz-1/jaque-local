@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Cpu, Database, Palette, RefreshCw, RotateCcw, ScanSearch, Settings2, Trash2 } from 'lucide-react';
+import { Cpu, Database, Palette, RefreshCw, RotateCcw, ScanSearch, Settings2, Trash2, Zap } from 'lucide-react';
 import { useAppStore } from '../../state/useAppStore';
 import { BOARD_THEMES, PIECE_SETS, pieceUrl } from '../../lib/themes';
 import { engineClient } from '../../lib/engine/client';
 import { formatBytes, getStorageStats, runTemporaryCleanup, type StorageStats } from '../../lib/maintenance';
+import { hardwareConcurrency, recommendedHashMb, recommendedThreads } from '../../lib/storage';
 import type { AnalysisMode, BoardThemeId, PieceSetId } from '../../types';
 import { Modal } from '../ui/Modal';
 
@@ -40,9 +41,10 @@ function Toggle({ checked, onChange, label, hint }: ToggleProps) {
 }
 
 const MODES: Array<{ id: AnalysisMode; label: string; hint: string }> = [
-  { id: 'fast', label: 'Rápido', hint: 'Máx. 0,45 s' },
+  { id: 'fast', label: 'Rápido', hint: 'Máx. 0,4 s' },
   { id: 'balanced', label: 'Equilibrado', hint: 'Máx. 1,2 s' },
-  { id: 'max', label: 'Máxima', hint: 'Máx. 4,2 s' },
+  { id: 'max', label: 'Máxima', hint: 'Máx. 4,5 s' },
+  { id: 'ultra', label: 'Verdugo', hint: 'Máx. 9 s · élite' },
 ];
 
 const THEME_ORDER: BoardThemeId[] = ['tournament', 'midnight', 'paper', 'ocean'];
@@ -72,10 +74,36 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
     showToast('Motor reiniciado. Volviendo a analizar la posición…', 'accent');
   };
 
-  const hw = typeof navigator !== 'undefined' ? Math.max(2, navigator.hardwareConcurrency || 8) : 8;
-  const threadOptions = Array.from(new Set([1, 2, 4, 6, 8, 12, 16, 24, 32].filter((n) => n <= hw || n === 1)));
+  const hw = hardwareConcurrency();
+  const bestThreads = recommendedThreads(hw);
+  const bestHash = recommendedHashMb(hw);
+  const threadOptions = Array.from(
+    new Set([1, 2, 4, 6, 8, 12, 14, 16, 24, 32].filter((n) => n <= hw || n === 1).concat(bestThreads)),
+  );
   if (!threadOptions.includes(settings.threads)) threadOptions.push(settings.threads);
   threadOptions.sort((a, b) => a - b);
+  const isVerdugoProfile =
+    settings.analysisMode === 'ultra' &&
+    settings.fastWin &&
+    settings.threads === bestThreads &&
+    settings.hashMb === bestHash &&
+    settings.multiPv === 3 &&
+    settings.captureIntervalMs === 300;
+
+  const applyVerdugoProfile = () => {
+    updateSettings({
+      analysisMode: 'ultra',
+      fastWin: true,
+      multiPv: 3,
+      threads: bestThreads,
+      hashMb: bestHash,
+      captureIntervalMs: 300,
+    });
+    showToast(
+      `Perfil Verdugo activado: ${bestThreads} hilos, ${bestHash >= 1024 ? `${bestHash / 1024} GB` : `${bestHash} MB`} de hash, hasta 9 s por jugada y remate rápido.`,
+      'accent',
+    );
+  };
 
   return (
     <Modal
@@ -106,16 +134,32 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
             </span>
             <div>
               <h3>Motor</h3>
-              <p>Stockfish 19 se ejecuta en tu equipo. Cada análisis tiene un tiempo máximo: la jugada aparece en décimas y el motor nunca se queda colgado.</p>
+              <p>Stockfish 19 se ejecuta en tu equipo con el perfil Verdugo: hasta 9 s de búsqueda profunda, casi todos los hilos y 1 GB de memoria. La jugada aparece en décimas y el motor nunca se queda colgado.</p>
             </div>
           </header>
+
+          <div className="setting-inline">
+            <span>
+              <strong>Perfil Verdugo</strong> — máximo rendimiento recomendado para este equipo ({bestThreads} hilos,{' '}
+              {bestHash >= 1024 ? `${bestHash / 1024} GB` : `${bestHash} MB`}, 9 s, remate rápido).
+            </span>
+            <button
+              type="button"
+              className={`btn btn--sm ${isVerdugoProfile ? 'btn--secondary' : 'btn--primary'}`}
+              onClick={applyVerdugoProfile}
+              disabled={isVerdugoProfile}
+            >
+              <Zap aria-hidden="true" />
+              {isVerdugoProfile ? 'Perfil Verdugo activo' : 'Activar Perfil Verdugo'}
+            </button>
+          </div>
 
           <div className="setting">
             <div className="setting__label">
               <strong>Nivel de análisis</strong>
               <small>Tiempo máximo por jugada. Las líneas se muestran en directo desde el primer instante y el motor cierra solo su búsqueda.</small>
             </div>
-            <div className="segmented segmented--3" role="group" aria-label="Nivel de análisis">
+            <div className="segmented segmented--4" role="group" aria-label="Nivel de análisis">
               {MODES.map((mode) => (
                 <button
                   key={mode.id}
@@ -129,12 +173,20 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
                 </button>
               ))}
             </div>
+            <div className="setting-toggles">
+              <Toggle
+                checked={settings.fastWin}
+                onChange={(v) => updateSettings({ fastWin: v })}
+                label="Remate Verdugo"
+                hint="Entre jugadas casi igual de buenas elige la que da más probabilidad de victoria (WDL) y acorta el mate. Nunca elige una jugada inferior."
+              />
+            </div>
           </div>
 
           <div className="setting">
             <div className="setting__label">
               <strong>Líneas alternativas</strong>
-              <small>Cuántas jugadas candidatas muestra el panel de análisis.</small>
+              <small>Cuántas jugadas candidatas muestra el panel. Con 1 el motor profundiza más; con 3 o más se aplica el Remate Verdugo.</small>
             </div>
             <div className="segmented segmented--5" role="group" aria-label="Líneas a mostrar">
               {[1, 2, 3, 4, 5].map((n) => (
@@ -306,7 +358,7 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
             </div>
             <div className="segmented segmented--3" role="group" aria-label="Frecuencia de lectura">
               {[
-                { ms: 350, label: 'Muy rápida', hint: 'Cada 0,35 s' },
+                { ms: 300, label: 'Ultra', hint: 'Cada 0,30 s' },
                 { ms: 450, label: 'Equilibrada', hint: 'Cada 0,45 s' },
                 { ms: 750, label: 'Ahorro', hint: 'Cada 0,75 s' },
               ].map((opt) => (

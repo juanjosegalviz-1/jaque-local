@@ -1,7 +1,7 @@
 {
   "name": "jaque-local",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Jaque Local — copiloto de ajedrez 100% local con Stockfish 19, captura de pantalla en tiempo real y reconocimiento de tablero en el navegador.",
   "license": "MIT",
   "author": "Juan José Galviz",

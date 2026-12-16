@@ -226,8 +226,14 @@ export function useLiveCapture(): LiveCaptureController {
         scans: sref.totalScans,
       }));
 
-      const interval = useAppStore.getState().settings.captureIntervalMs;
-      const wait = Math.max(120, interval - elapsed);
+      // En cuanto hay una posición nueva pendiente de confirmar, se acelera el
+      // sondeo (hasta ~160 ms) para aplicar la jugada antes; en reposo se usa el
+      // intervalo configurado para no gastar CPU.
+      const storeNow = useAppStore.getState();
+      const collectingMove = storeNow.live.synced && storeNow.live.status === 'searching';
+      const interval = storeNow.settings.captureIntervalMs;
+      const effective = collectingMove ? Math.min(160, interval) : interval;
+      const wait = Math.max(70, effective - elapsed);
       clearTimer();
       timerRef.current = setTimeout(() => void loop(video, runId), wait);
     },

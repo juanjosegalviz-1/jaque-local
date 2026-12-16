@@ -1,7 +1,7 @@
 /* Protocolo WebSocket entre el navegador y el servidor local de Jaque.
  * El servidor (server/engine.mjs) implementa exactamente estos mensajes. */
 
-import type { EngineScore } from '../../types';
+import type { EngineScore, EngineWdl } from '../../types';
 
 export interface ConfigureMessage {
   type: 'configure';
@@ -22,6 +22,13 @@ export interface AnalyzeMessage {
    * posición nunca deje el motor colgado. null u omitido = sin límite de tiempo.
    */
   movetimeMs?: number | null;
+  /**
+   * Historial opcional para que Stockfish conozca repeticiones y la regla de 50
+   * jugadas: FEN base + jugadas UCI legales hasta `fen`. El servidor lo valida y,
+   * si no cuadra con `fen`, analiza solo la posición actual.
+   */
+  movesBaseFen?: string | null;
+  moves?: string[] | null;
 }
 
 export interface StopMessage {
@@ -56,6 +63,8 @@ export interface AnalysisMessage {
   seldepth: number;
   multipv: number;
   score: EngineScore;
+  /** Probabilidades win/draw/loss (0..1000) desde el lado que mueve, si el motor las envía. */
+  wdl?: EngineWdl;
   nodes: number;
   nps: number;
   timeMs: number;

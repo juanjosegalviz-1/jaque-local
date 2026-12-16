@@ -19,6 +19,8 @@ export default function App() {
   const settings = useAppStore((s) => s.settings);
   const liveFen = useAppStore((s) => s.live.fen);
   const boardFen = useAppStore((s) => s.board.fen);
+  const liveHistory = useAppStore((s) => s.live.history);
+  const boardHistory = useAppStore((s) => s.board.history);
   const importFen = useAppStore((s) => s.importFen);
   const settingsOpen = useAppStore((s) => s.settingsOpen);
   const shareOpen = useAppStore((s) => s.shareOpen);
@@ -27,8 +29,10 @@ export default function App() {
 
   const activeFen =
     activeTab === 'live' ? liveFen : activeTab === 'board' ? boardFen : activeTab === 'import' ? importFen : null;
+  const activeHistory =
+    activeTab === 'live' ? liveHistory : activeTab === 'board' ? boardHistory : null;
 
-  const engine = useEngineAnalysis(activeFen, settings);
+  const engine = useEngineAnalysis(activeFen, settings, activeHistory);
   useMoveReview(activeTab, activeFen, engine.snapshot);
   useSessionPersistence();
 

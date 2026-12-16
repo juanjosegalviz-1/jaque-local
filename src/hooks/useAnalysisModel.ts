@@ -12,6 +12,7 @@ import { buildExplanation, type Explanation } from '../lib/chess/explain';
 import { lookupOpening, type OpeningEntry } from '../lib/chess/openings';
 import { formatOpeningLabel, translateOpeningName } from '../lib/openingNamesEs';
 import { parseUci } from '../lib/chess/pv';
+import { winChanceForPlayer } from '../lib/chess/verdugo';
 
 export interface UseAnalysisModelArgs {
   fen: string;
@@ -39,6 +40,8 @@ export interface AnalysisModel {
   evalBarPawns: number | null;
   evalTextPlayer: string | null;
   scorePlayerPawns: number | null;
+  /** Probabilidad estimada de victoria del jugador (0..1) según WDL de Stockfish, o null. */
+  winChancePlayer: number | null;
   advantageLabel: string | null;
   advantageUserLabel: string | null;
   advantageTone: 'accent' | 'red' | 'neutral';
@@ -144,6 +147,7 @@ export function useAnalysisModel({
 
   const evalTextPlayer = bestLine ? formatScore(bestLine.score, turn, playerSide) : null;
   const scorePlayerPawns = bestLine ? scoreForPerspective(bestLine.score, turn, playerSide) : null;
+  const winChancePlayer = bestLine ? winChanceForPlayer(bestLine.wdl, turn, playerSide) : null;
 
   const { advantageLabel, advantageUserLabel, advantageTone } = useMemo(() => {
     if (!bestLine) {
@@ -179,6 +183,7 @@ export function useAnalysisModel({
     evalBarPawns,
     evalTextPlayer,
     scorePlayerPawns,
+    winChancePlayer,
     advantageLabel,
     advantageUserLabel,
     advantageTone,

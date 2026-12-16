@@ -34,11 +34,21 @@ export function TopBar({ engine }: TopBarProps) {
   const fresh = engine.snapshot && engine.snapshot.fen === (activeTab === 'live' ? live.fen : activeTab === 'board' ? board.fen : '') ? engine.snapshot : null;
   const depth = fresh?.depth ?? 0;
 
-  let sub = 'Listo';
+  const profile =
+    settings.analysisMode === 'ultra'
+      ? settings.fastWin
+        ? 'Verdugo'
+        : 'Ultra'
+      : settings.analysisMode === 'max'
+        ? 'Máxima'
+        : settings.analysisMode === 'fast'
+          ? 'Rápido'
+          : 'Equilibrado';
+
+  let sub = `${profile} · listo`;
   if (ready) {
-    if (engine.isAnalyzing) sub = depth > 0 ? `Analizando · d${depth}` : 'Analizando…';
-    else if (fresh?.complete) sub = `Listo · d${depth}`;
-    else sub = 'Listo';
+    if (engine.isAnalyzing) sub = depth > 0 ? `${profile} · d${depth}` : `${profile} · pensando…`;
+    else if (fresh?.complete) sub = `${profile} · d${depth}`;
   } else if (connecting) {
     sub = 'Iniciando motor local';
   } else {

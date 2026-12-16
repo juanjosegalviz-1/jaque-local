@@ -6,12 +6,23 @@ export type SideMode = 'auto' | 'manual';
 export type AppTab = 'live' | 'board' | 'import' | 'history';
 export type BoardThemeId = 'tournament' | 'midnight' | 'paper' | 'ocean';
 export type PieceSetId = 'maestro' | 'cburnett';
-export type AnalysisMode = 'fast' | 'balanced' | 'max';
+export type AnalysisMode = 'fast' | 'balanced' | 'max' | 'ultra';
 
 export interface EngineScore {
   type: 'cp' | 'mate';
   /** Centipeones o jugadas para mate, desde el punto de vista del lado que mueve. */
   value: number;
+}
+
+/**
+ * Probabilidades WDL de Stockfish (0..1000, suman 1000) desde el punto de vista
+ * del lado que mueve. Stockfish las calcula con su modelo calibrado de victoria,
+ * tablas y derrota; sirven para preferir la jugada que más acerca a ganar.
+ */
+export interface EngineWdl {
+  win: number;
+  draw: number;
+  loss: number;
 }
 
 export interface EngineInfo {
@@ -20,6 +31,7 @@ export interface EngineInfo {
   seldepth: number;
   multipv: number;
   score: EngineScore;
+  wdl?: EngineWdl;
   nodes: number;
   nps: number;
   timeMs: number;
@@ -59,6 +71,13 @@ export interface AppSettings {
   /** Limpia caché temporal y recorta la caché de análisis sin tocar partidas ni historial. */
   autoCleanup: boolean;
   captureIntervalMs: number;
+  /**
+   * Remate Verdugo: entre jugadas casi igual de buenas prefiere la que tiene
+   * mayor probabilidad de victoria (WDL de Stockfish) y los mates más cortos.
+   */
+  fastWin: boolean;
+  /** Versión del perfil de ajustes; permite migrar clones antiguos a Verdugo. */
+  settingsVersion: number;
 }
 
 export type MoveClass =
