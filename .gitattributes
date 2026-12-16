@@ -1,6 +1,7 @@
 * text=auto eol=lf
-*.bat text eol=crlf
-*.cmd text eol=crlf
+# Los .bat/.cmd se guardan tal cual (CRLF real) para que cmd.exe nunca reciba LF
+*.bat -text
+*.cmd -text
 *.png binary
 *.jpg binary
 *.jpeg binary
